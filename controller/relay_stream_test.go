@@ -282,7 +282,7 @@ func TestRelayStreamErrorAfterKeepAlive(t *testing.T) {
 				helper.SetEventStreamHeaders(c)
 				require.NoError(t, helper.PingData(c))
 				apiError := types.WithOpenAIError(types.OpenAIError{Message: "private-message at https://provider.example/v1/messages", Type: "private-type", Code: "private-code", Param: "private-param"}, statusCode)
-				writeRelayStreamError(c, format, apiError)
+				helper.StreamErrorData(c, format, apiError)
 				require.Equal(t, http.StatusOK, recorder.Code)
 				require.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
 				require.NotContains(t, recorder.Body.String(), "private-")
