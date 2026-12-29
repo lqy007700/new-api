@@ -28,6 +28,7 @@ import (
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/config"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
@@ -41,6 +42,7 @@ var responsesWSTestUserSequence atomic.Int64
 
 func setupResponsesWSRequestTest(t *testing.T) (*model.User, *model.Token) {
 	t.Helper()
+	require.NoError(t, i18n.Init())
 	previousDB := model.DB
 	previousLogDB := model.LOG_DB
 	previousType := common.MainDatabaseType()
@@ -231,7 +233,6 @@ func TestResponsesWSRequestRunnerRejectsRevokedCredentials(t *testing.T) {
 }
 
 func TestResponsesWSRequestRunnerUsesExistingMemoryRateLimit(t *testing.T) {
-	require.NoError(t, i18n.Init())
 	_, token := setupResponsesWSRequestTest(t)
 	setting.ModelRequestRateLimitEnabled = true
 	setting.ModelRequestRateLimitDurationMinutes = 1
@@ -339,7 +340,7 @@ func newResponsesWSBillingTest(t *testing.T, expression string, handle func(*web
 	saved := map[string]string{}
 	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
 		switch key {
-		case "billing_setting.billing_mode", "billing_setting.billing_expr", "group_ratio_setting.group_ratio", "perf_metrics_setting.enabled":
+		case "billing_setting.billing_mode", "billing_setting.billing_expr", "group_ratio_setting.group_ratio", ratio_setting.HiddenGroupRatioOptionKey, "perf_metrics_setting.enabled":
 			saved[key] = value
 		}
 		return nil
@@ -351,10 +352,11 @@ func newResponsesWSBillingTest(t *testing.T, expression string, handle func(*web
 	expressions, err := common.Marshal(map[string]string{"ws-billing": expression})
 	require.NoError(t, err)
 	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"billing_setting.billing_mode":    `{"ws-billing":"tiered_expr"}`,
-		"billing_setting.billing_expr":    string(expressions),
-		"group_ratio_setting.group_ratio": `{"default":1}`,
-		"perf_metrics_setting.enabled":    "true",
+		"billing_setting.billing_mode":          `{"ws-billing":"tiered_expr"}`,
+		"billing_setting.billing_expr":          string(expressions),
+		"group_ratio_setting.group_ratio":       `{"default":1}`,
+		ratio_setting.HiddenGroupRatioOptionKey: `{}`,
+		"perf_metrics_setting.enabled":          "true",
 	}))
 	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}))
 	require.NoError(t, model.LOG_DB.AutoMigrate(&model.Log{}))
@@ -881,6 +883,77 @@ func TestResponsesWebSocketInitialUpstreamRejectionRefundsReservation(t *testing
 			}
 			fixture.closeAndWait(t)
 			assertResponsesWSAccounting(t, fixture, nil)
+		})
+	}
+}
+
+func TestClaudeResponsesFailureFixedPrice(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		output bool
+		hidden bool
+		quotas []int
+	}{
+		{name: "refund after creation"},
+		{name: "charge once after output", output: true, quotas: []int{1000}},
+		{name: "refund hidden reservation", hidden: true},
+		{name: "charge hidden price once after output", hidden: true, output: true, quotas: []int{300}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newResponsesWSBillingTest(t, `tier("request", fixed(0.002))`, nil)
+			require.NoError(t, model.DB.Model(fixture.channel).Update("type", constant.ChannelTypeAnthropic).Error)
+			reserved := 1000
+			if tc.hidden {
+				require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+					ratio_setting.HiddenGroupRatioOptionKey: `{"default":0.3}`,
+				}))
+				reserved = 300
+			}
+			var attempts atomic.Int32
+			fixture.httpUpstream = func(w http.ResponseWriter, r *http.Request) {
+				attempts.Add(1)
+				var token model.Token
+				if assert.NoError(t, model.DB.First(&token, fixture.token.Id).Error) {
+					assert.Equal(t, 3000-reserved, token.RemainQuota, "the fixed price is reserved before the request")
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = fmt.Fprint(w, `data: {"type":"message_start","message":{"id":"m1","model":"claude-test","usage":{"input_tokens":12,"output_tokens":1}}}`+"\n\n")
+				if tc.output {
+					_, _ = fmt.Fprint(w, `data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"hello"}}`+"\n\n")
+				}
+				_, _ = fmt.Fprint(w, `data: {"type":"error","error":{"type":"overloaded_error","message":"dial tcp backend.test:8080: i/o timeout"}}`+"\n\n")
+			}
+			request, err := http.NewRequest(http.MethodPost, fixture.gatewayURL+"/v1/responses", strings.NewReader(`{"model":"ws-billing","input":"hello","stream":true}`))
+			require.NoError(t, err)
+			request.Header.Set("Authorization", "Bearer sk-"+fixture.token.Key)
+			request.Header.Set("Content-Type", "application/json")
+			response, err := (&http.Client{Timeout: 3 * time.Second}).Do(request)
+			require.NoError(t, err)
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			require.NoError(t, response.Body.Close())
+			require.Equal(t, http.StatusOK, response.StatusCode, string(body))
+			assert.Equal(t, int32(1), attempts.Load())
+			assert.Equal(t, 1, strings.Count(string(body), "event: error\n"))
+			assert.Equal(t, 1, strings.Count(string(body), "event: response.failed\n"))
+			assert.NotContains(t, string(body), "[DONE]")
+			assert.NotContains(t, string(body), "backend.test")
+			assert.Equal(t, 2, strings.Count(string(body), types.ClientErrorMessageServer+" (request id: responses-http-billing)"))
+			assert.NotContains(t, string(body), "overloaded_error")
+			if tc.output {
+				var log model.Log
+				require.NoError(t, model.LOG_DB.Where("token_id = ? AND type = ?", fixture.token.Id, model.LogTypeConsume).Take(&log).Error)
+				assert.NotContains(t, log.Other, "backend.test")
+				assert.Contains(t, log.Other, "Network connection failed or server not responding")
+			} else {
+				// Refund runs asynchronously and restores the token after the wallet.
+				require.EventuallyWithT(t, func(check *assert.CollectT) {
+					var token model.Token
+					require.NoError(check, model.DB.First(&token, fixture.token.Id).Error)
+					assert.Equal(check, 3000, token.RemainQuota)
+				}, 3*time.Second, 10*time.Millisecond)
+			}
+			assertResponsesWSAccounting(t, fixture, tc.quotas)
 		})
 	}
 }

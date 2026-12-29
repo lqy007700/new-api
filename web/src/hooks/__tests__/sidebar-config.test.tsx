@@ -66,7 +66,12 @@ afterEach(() => {
   useAuthStore.getState().auth.reset()
 })
 
-function sidebarFor(admin?: object, user?: object, canConfigure = true) {
+function sidebarFor(
+  admin?: object,
+  user?: object,
+  canConfigure = true,
+  role: number = ROLE.USER
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -76,7 +81,7 @@ function sidebarFor(admin?: object, user?: object, canConfigure = true) {
   useAuthStore.getState().auth.setUser({
     id: 1,
     username: 'alice',
-    role: 1,
+    role,
     permissions: { sidebar_settings: canConfigure },
     sidebar_modules: user ? JSON.stringify(user) : '',
   })
@@ -93,6 +98,19 @@ function sidebarFor(admin?: object, user?: object, canConfigure = true) {
   )
   return result
 }
+
+it.each([ROLE.USER, ROLE.ADMIN, ROLE.SUPER_ADMIN])(
+  'hides API Usage but keeps keys and usage logs for role %i',
+  (role) => {
+    const { result } = sidebarFor(undefined, undefined, true, role)
+    const titles = result.current.flatMap((group) =>
+      group.items.map((item) => item.title)
+    )
+    expect(titles).not.toContain('API Usage')
+    expect(titles).toContain('API Keys')
+    expect(titles).toContain('Usage Logs')
+  }
+)
 
 describe('security sidebar visibility', () => {
   it('old configurations show Security & Access immediately after Profile and keep API Keys', () => {

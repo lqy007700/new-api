@@ -55,14 +55,6 @@ func ValidateTokenUsageDateRange(from, to time.Time, maxDays int, requireComplet
 	return nil
 }
 
-func TokenUsageScheduledPayload() TokenUsageDailyTaskPayload {
-	today := startOfTokenUsageDay(time.Now().In(TokenUsageLocation))
-	return TokenUsageDailyTaskPayload{
-		From: today.AddDate(0, 0, -2).Format("2006-01-02"),
-		To:   today.AddDate(0, 0, -1).Format("2006-01-02"),
-	}
-}
-
 func StartTokenUsageDailyTask(payload TokenUsageDailyTaskPayload) (*model.SystemTask, bool, error) {
 	from, err := ParseTokenUsageDate(payload.From)
 	if err != nil {

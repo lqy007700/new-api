@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
-  ChartNoAxesCombined,
   Box,
   ClipboardList,
   CreditCard,
@@ -89,11 +88,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             title: t('API Keys'),
             url: '/keys',
             icon: Key,
-          },
-          {
-            title: t('API Usage'),
-            url: '/usage',
-            icon: ChartNoAxesCombined,
           },
           {
             title: t('Usage Logs'),

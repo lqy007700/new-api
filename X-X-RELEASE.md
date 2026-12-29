@@ -4,7 +4,7 @@
 
 ## 版本来源
 
-- 唯一版本文件是 `common/x_x_version.txt`。当前源码修订为 `v1.0.0-rc.52+lqy007700+v1`，包含官方 `rc.52` 及其后截至 `bdad0460` 的 11 个主分支提交。此修订尚未发布。
+- 唯一版本文件是 `common/x_x_version.txt`。当前源码修订为 `v1.0.0-rc.53+lqy007700+v1`，官方基线为 `v1.0.0-rc.53`（`014325359`）。
 - `v1.0.0-rc.47` 表示合并的官方 QuantumNous/new-api 基线，`+lqy007700+v1` 表示该基线上的第一个自维护发布修订。修订号必须是从 1 开始的正整数，不允许前导零。
 - 同一基线再次发布时递增修订号，例如 `v1.0.0-rc.47+lqy007700+v2`；合并新的官方基线后重新从 1 开始，例如 `v1.0.0-rc.48+lqy007700+v1`。
 - 新发布标签与完整版本相同，例如 `v1.0.0-rc.47+lqy007700+v1`，不添加 `x-x-custom-` 前缀。历史 `-x-x.N` 版本及 `x-x-custom-` 标签仍可解析、比较和打开；不修改、删除或重新发布历史标签。
@@ -109,3 +109,14 @@
 - 曾在混合外部数据库的全量运行中出现要求空库的用例冲突，以及一次 WebSocket 额度耗尽时序断言失败；数据库用例改用独立库，并修复兑换测试缺少旧凭据截止时间初始化的前序依赖。WebSocket 用例独立重复 10 次、后续普通全量测试均通过，未为该偶发失败修改核心转发/鉴权逻辑；不据此声称消除了所有时序风险。
 - 认证相关合并审阅采用 OWASP Authentication / Session Management Cheat Sheets；验证权限边界、凭据隔离和会话回归，未作完整 ASVS 合规认证。未验证 ClickHouse、最低支持版本 MySQL 5.7.8 / PostgreSQL 9.6，亦未执行真实支付或真实上游模型调用。
 - 本次原始日志、迁移演练脚本与结果保存在 `/private/tmp/newapi-rc51-check/`；该目录为临时本地证据，不是生产备份，也不保证长期保留。未执行任何生产迁移或历史补算。
+
+
+## rc.53+lqy007700+v1（2026-12-29）
+
+- 自维护 rc.52（`0cc85f51e`）已包含官方截至 `bdad04609` 的变更。本次完整合并官方标签 `0143253591179419b6a1a374ee8e350018dd6c66`，新增 32 个上游提交。
+- 普通用户、管理员和超级管理员的共享菜单移除「API 用量」，保留 API 密钥、使用日志、历史数据、原有受限页面和手动补算接口。每日用量处理器只接受已入队的任务，不再自动调度。升级后旧环境变量 `TOKEN_USAGE_DAILY_TASK_ENABLED`、`TOKEN_USAGE_DAILY_TASK_HOUR` 不再生效。旧实例仍可能调度，切换时应检查旧节点和待执行任务。
+- 合入 Claude/Bedrock 按实际输出判断重试与计费的逻辑，保留客户端统一错误、请求 ID、409 不重试和插件独立错误格式。验证固定单价及隐藏倍率 0.3 下无输出退款、有输出只结算一次。CPR 身份透传与无输出失败免计费开关可同时保存。
+- 保留日志模型隐私、公开倍率与实际倍率分离、显式免费、异步快照、兑换记录、仪表盘自然日、自维护构建与更新提示。SQLite 明确金额字段长度，避免每次启动重建历史统计表，列类型仍为 decimal(20,10)。
+- Go 1.26.12，根模块与三个独立模块分别执行 `GOWORK=off go test ./...`、`go build ./...`、`go vet ./...`，并对转发、计费和错误处理运行定向 race 测试。Linux amd64 使用 Dockerfile 的 PGO 配置交叉编译通过。Bun 1.4.4 冻结安装，Vitest 246 文件、3030 项通过，类型检查、56 个变更源码文件 lint 与格式检查、前端生产构建通过。
+- 隔离数据库使用 SQLite 3.50.4、MySQL 8.0.46、PostgreSQL 17.12 与独立 ClickHouse 25.8.33.6 日志库。全新建库、自维护 rc.52 和官方 rc.52 升级共 12 组，各连续启动新版两次，检查结构、唯一性和样本数据。旧定时开关开启且小时匹配时未创建新的每日统计任务。数据库矩阵、审计、行锁及兑换测试 50 项通过，无跳过。
+- 认证相关合并参考 [OWASP ASVS 5.0.0](https://owasp.org/www-project-application-security-verification-standard/) V6、V7 与 [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)、[Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) 指南，回归公开邮件响应、开关与验证码校验、一次性凭据、路由权限及会话错误。未做全量 ASVS 认证、真实上游或支付验证，未操作生产数据或部署。

@@ -76,6 +76,7 @@ describe('CPR identity forwarding', () => {
         balance_updated_time: 0,
         setting: JSON.stringify({
           cpr_identity_forwarding_enabled: enabled,
+          no_charge_empty_failure: true,
           system_prompt: 'preserved',
         }),
       })
@@ -89,6 +90,7 @@ describe('CPR identity forwarding', () => {
         expect(settings.cpr_identity_forwarding_enabled).toBe(
           enabled === true ? true : undefined
         )
+        expect(settings.no_charge_empty_failure).toBe(true)
         expect(settings.system_prompt).toBe('preserved')
         expect(
           transformChannelToFormDefaults({

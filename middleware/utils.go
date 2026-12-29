@@ -28,7 +28,7 @@ func abortWithOpenAiMessage(c *gin.Context, statusCode int, message string, code
 		StatusCode: statusCode,
 	}) {
 		c.Abort()
-		logger.LogError(c.Request.Context(), fmt.Sprintf("user %d | %s", userId, message))
+		logger.LogError(c.Request.Context(), common.LogText("user %d | %s", userId, message))
 		return
 	}
 	if pinnedPluginRoute || pinnedPluginEndpoint {
@@ -40,7 +40,7 @@ func abortWithOpenAiMessage(c *gin.Context, statusCode int, message string, code
 			},
 		})
 		c.Abort()
-		logger.LogError(c.Request.Context(), fmt.Sprintf("user %d | %s", userId, message))
+		logger.LogError(c.Request.Context(), common.LogText("user %d | %s", userId, message))
 		return
 	}
 	isRelayClientPath := strings.HasPrefix(c.Request.URL.Path, "/v1") || strings.HasPrefix(c.Request.URL.Path, "/v1beta")
@@ -76,6 +76,18 @@ func abortWithOpenAiMessage(c *gin.Context, statusCode int, message string, code
 	logger.LogError(c.Request.Context(), common.LogText("user %d | %s", userId, message))
 }
 
+// abortTokenAuthMessage aborts a TokenAuth 401/403 failure first, then lets a
+// uniquely owned native task route with meta.earlyNativeError customize only
+// the JSON response body while keeping the host's HTTP status.
+func abortTokenAuthMessage(c *gin.Context, statusCode int, message string, code ...types.ErrorCode) {
+	c.Abort()
+	if !respondEarlyNativeAuthError(c, statusCode) {
+		abortWithOpenAiMessage(c, statusCode, message, code...)
+		return
+	}
+	logger.LogError(c.Request.Context(), common.LogText("user %d | %s", c.GetInt("id"), message))
+}
+
 // invalidRequestStatus is the status of a request whose body could not be
 // read or parsed: 413 when the body exceeds MAX_REQUEST_BODY_MB, else 400.
 func invalidRequestStatus(err error) int {
@@ -87,7 +99,7 @@ func invalidRequestStatus(err error) int {
 
 func abortWithMidjourneyMessage(c *gin.Context, statusCode int, code int, description string) {
 	c.JSON(statusCode, gin.H{
-		"description": description,
+		"description": common.PublicErrorText(description),
 		"type":        "new_api_error",
 		"code":        code,
 	})

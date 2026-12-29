@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -88,26 +87,10 @@ func CreateTokenUsageDailyBackfillTask(c *gin.Context) {
 	})
 }
 
+// Manual backfills only. Do not schedule automatic rewrites of historical usage.
 type tokenUsageDailyHandler struct{}
 
 func (tokenUsageDailyHandler) Type() string { return model.SystemTaskTypeTokenUsageDaily }
-
-func (tokenUsageDailyHandler) Enabled() bool {
-	if !common.LogConsumeEnabled || !common.GetEnvOrDefaultBool("TOKEN_USAGE_DAILY_TASK_ENABLED", false) {
-		return false
-	}
-	hour := common.GetEnvOrDefault("TOKEN_USAGE_DAILY_TASK_HOUR", 3)
-	if hour < 0 || hour > 23 {
-		hour = 3
-	}
-	return time.Now().In(service.TokenUsageLocation).Hour() == hour
-}
-
-// A 23-hour interval leaves enough room for scheduler jitter while Enabled
-// still restricts creation to the configured local-hour window.
-func (tokenUsageDailyHandler) Interval() time.Duration { return 23 * time.Hour }
-
-func (tokenUsageDailyHandler) NewPayload() any { return service.TokenUsageScheduledPayload() }
 
 func (tokenUsageDailyHandler) Run(ctx context.Context, task *model.SystemTask, runnerID string) {
 	payload := service.TokenUsageDailyTaskPayload{}

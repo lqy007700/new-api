@@ -76,3 +76,17 @@ func TestAggregateTokenUsageDayCanRefreshOneUserWithoutReplacingOthers(t *testin
 	require.NoError(t, DB.Where("usage_date = ? AND user_id = ?", 20260811, 9).First(&other).Error)
 	assert.Equal(t, int64(5), other.RequestCount)
 }
+
+func TestTokenUsageDailySQLiteMigrationIsStable(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	require.NoError(t, db.AutoMigrate(&TokenUsageDaily{}))
+	var before, after int
+	require.NoError(t, db.Raw("PRAGMA schema_version").Scan(&before).Error)
+	require.NoError(t, db.AutoMigrate(&TokenUsageDaily{}))
+	require.NoError(t, db.Raw("PRAGMA schema_version").Scan(&after).Error)
+	assert.Equal(t, before, after)
+}

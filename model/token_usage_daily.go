@@ -15,20 +15,21 @@ import (
 const TokenUsageAggregationVersion = 1
 
 type TokenUsageDaily struct {
-	ID                 int64   `json:"id" gorm:"primaryKey"`
-	UsageDate          int     `json:"usage_date" gorm:"not null;uniqueIndex:idx_token_usage_daily_unique,priority:2;index:idx_token_usage_daily_user_date,priority:2;index:idx_token_usage_daily_user_token_date,priority:3"`
-	UserID             int     `json:"user_id" gorm:"not null;uniqueIndex:idx_token_usage_daily_unique,priority:1;index:idx_token_usage_daily_user_date,priority:1;index:idx_token_usage_daily_user_token_date,priority:1"`
-	Username           string  `json:"username" gorm:"type:varchar(64);not null"`
-	TokenID            int     `json:"token_id" gorm:"not null;uniqueIndex:idx_token_usage_daily_unique,priority:3;index:idx_token_usage_daily_user_token_date,priority:2"`
-	TokenName          string  `json:"token_name" gorm:"type:varchar(191);not null"`
-	RequestCount       int64   `json:"request_count" gorm:"not null"`
-	InputTokens        int64   `json:"input_tokens" gorm:"not null"`
-	OutputTokens       int64   `json:"output_tokens" gorm:"not null"`
-	CacheTokens        int64   `json:"cache_tokens" gorm:"not null"`
-	TotalTokens        int64   `json:"total_tokens" gorm:"not null"`
-	Quota              int64   `json:"quota" gorm:"not null"`
-	QuotaPerUnit       float64 `json:"quota_per_unit" gorm:"not null"`
-	Cost               float64 `json:"cost" gorm:"type:decimal(20,10);not null"`
+	ID           int64   `json:"id" gorm:"primaryKey"`
+	UsageDate    int     `json:"usage_date" gorm:"not null;uniqueIndex:idx_token_usage_daily_unique,priority:2;index:idx_token_usage_daily_user_date,priority:2;index:idx_token_usage_daily_user_token_date,priority:3"`
+	UserID       int     `json:"user_id" gorm:"not null;uniqueIndex:idx_token_usage_daily_unique,priority:1;index:idx_token_usage_daily_user_date,priority:1;index:idx_token_usage_daily_user_token_date,priority:1"`
+	Username     string  `json:"username" gorm:"type:varchar(64);not null"`
+	TokenID      int     `json:"token_id" gorm:"not null;uniqueIndex:idx_token_usage_daily_unique,priority:3;index:idx_token_usage_daily_user_token_date,priority:2"`
+	TokenName    string  `json:"token_name" gorm:"type:varchar(191);not null"`
+	RequestCount int64   `json:"request_count" gorm:"not null"`
+	InputTokens  int64   `json:"input_tokens" gorm:"not null"`
+	OutputTokens int64   `json:"output_tokens" gorm:"not null"`
+	CacheTokens  int64   `json:"cache_tokens" gorm:"not null"`
+	TotalTokens  int64   `json:"total_tokens" gorm:"not null"`
+	Quota        int64   `json:"quota" gorm:"not null"`
+	QuotaPerUnit float64 `json:"quota_per_unit" gorm:"not null"`
+	// SQLite reports the decimal precision as length. Match it to avoid rebuilding the table on every startup.
+	Cost               float64 `json:"cost" gorm:"type:decimal(20,10);size:20;not null"`
 	AggregationVersion int     `json:"aggregation_version" gorm:"not null"`
 	CreatedAt          int64   `json:"created_at" gorm:"bigint;not null"`
 	UpdatedAt          int64   `json:"updated_at" gorm:"bigint;not null"`
